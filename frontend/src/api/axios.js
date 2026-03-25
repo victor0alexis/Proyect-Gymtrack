@@ -1,8 +1,8 @@
 // src/api/axios.js
 import axios from "axios";
 
-// 1. Crear una instancia personalizada de Axios
-// Esto es mejor que usar 'axios' directamente porque podemos configurarle la URL base
+// 1. Instancia personalizada de Axios
+// Axios configurado al localhost:3000.
 const instance = axios.create({
   baseURL: "http://localhost:3000", // Tu Backend
   withCredentials: true, // Opcional: necesario si usaras cookies en el futuro
@@ -12,18 +12,16 @@ const instance = axios.create({
 // "Antes de que la petición salga, haz esto..."
 instance.interceptors.request.use(
   (config) => {
-    // Leemos el token del disco
-    const token = localStorage.getItem("token");
+    const token = localStorage.getItem("token");             // Leemos el token del disco
 
-    // Si existe, lo agregamos al header Authorization
     if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+      config.headers.Authorization = `Bearer ${token}`;     // Si existe, lo agregamos al header Authorization
     }
 
-    return config;
+    return config;                                          // Devolvemos la configuración
   },
   (error) => {
-    return Promise.reject(error);
+    return Promise.reject(error);                           // Si hay un error, lo devolvemos
   }
 );
 

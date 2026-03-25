@@ -1,5 +1,5 @@
 -- =============================================================================
--- GYMTRACK DATABASE - SCHEMA ENTERPRISE (SOPORTE MULTI-CONTRATO & STAFF)
+-- GYMTRACK DATABASE - SCHEMA ENTERPRISE
 -- =============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -48,15 +48,11 @@ CREATE TABLE colaboradores (
     nombre VARCHAR(255) NOT NULL,
     telefono VARCHAR(20),
     direccion VARCHAR(255),
-    
     cargo VARCHAR(50) NOT NULL, -- 'Recepcionista', 'Aseo', 'Tecnico'
     turno VARCHAR(50) DEFAULT 'Full Time',
     sueldo_base INTEGER NOT NULL,
     fecha_contratacion DATE DEFAULT CURRENT_DATE,
-    
-    -- Relación Opcional: El personal de aseo no necesita login, Recepción sí.
-    id_usuario UUID UNIQUE REFERENCES usuarios(id) ON DELETE SET NULL,
-    
+    id_usuario UUID UNIQUE REFERENCES usuarios(id) ON DELETE SET NULL, -- Relación Opcional: El personal de aseo no necesita login, Recepción sí
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -67,15 +63,12 @@ CREATE TABLE entrenadores (
     nombre VARCHAR(255) NOT NULL,
     especialidad VARCHAR(100),
     telefono VARCHAR(20),
-    turno VARCHAR(50) DEFAULT 'Mañana',
-    
+    turno VARCHAR(50) DEFAULT 'Mañana', 
     -- Lógica de Negocio Híbrida
     modelo_contrato tipo_contrato NOT NULL DEFAULT 'sueldo_fijo',
-    
-    sueldo_base INTEGER DEFAULT 0,          -- Para modelo 'sueldo_fijo'
+    sueldo_base INTEGER DEFAULT 0,                  -- Para modelo 'sueldo_fijo'
     porcentaje_retencion DECIMAL(5,2) DEFAULT 0.00, -- Para modelo 'porcentaje' (ej: 0.30)
-    tarifa_arriendo INTEGER DEFAULT 0,      -- Para modelo 'arriendo_espacio'
-    
+    tarifa_arriendo INTEGER DEFAULT 0,              -- Para modelo 'arriendo_espacio' 
     id_usuario UUID UNIQUE NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -109,10 +102,10 @@ CREATE TABLE planes (
 
 CREATE TABLE membresias (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    id_plan UUID REFERENCES planes(id) ON DELETE SET NULL,
     fecha_inicio DATE NOT NULL DEFAULT CURRENT_DATE,
     fecha_fin DATE NOT NULL,
     estado VARCHAR(20) DEFAULT 'active',
+    id_plan UUID REFERENCES planes(id) ON DELETE SET NULL,
     id_cliente UUID NOT NULL REFERENCES clientes(id) ON DELETE CASCADE
 );
 
@@ -159,15 +152,13 @@ CREATE TABLE detalle_rutina (
     id_ejercicio UUID NOT NULL REFERENCES ejercicios(id) ON DELETE RESTRICT
 );
 
--- NUEVA TABLA: CONTROL DE SESIONES PARA COMISIONES
+-- CONTROL DE SESIONES PARA COMISIONES
 CREATE TABLE sesiones_entrenador (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     id_entrenador UUID REFERENCES entrenadores(id),
     id_cliente UUID REFERENCES clientes(id),
-    
     fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     duracion_minutos INT DEFAULT 60,
-    
     -- Desglose Financiero
     valor_cobrado INTEGER NOT NULL,
     monto_gimnasio INTEGER NOT NULL,   -- Lo que se queda el gym

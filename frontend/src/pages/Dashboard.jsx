@@ -10,27 +10,11 @@ import { PeakHoursChart } from '../components/Dashboard/PeakHoursChart';
 import { LiveFeed } from '../components/Dashboard/Livefeed';
 import { OpportunityRadar } from '../components/Dashboard/OpportunityRadar';
 import { StaffTimeline } from '../components/Dashboard/StaffTimeline';
-import { formatMoney } from '../utils/format'; // Asegúrate de tener este util
-
-// --- HELPER: Generar etiquetas de los últimos 7 días ---
-const getLast7DaysLabels = () => {
-  const days = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const dayName = d.toLocaleDateString('es-CL', { weekday: 'short' });
-    const dayNum = d.getDate();
-    const dayStr = dayName.charAt(0).toUpperCase() + dayName.slice(1);
-    days.push(`${dayStr} ${dayNum}`);
-  }
-  return days;
-};
+import { formatMoney } from '../utils/format';
 
 export function Dashboard() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
-  const weekLabels = getLast7DaysLabels();
-
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -38,67 +22,35 @@ export function Dashboard() {
       try {
         const response = await axios.get('/dashboard/summary');
 
-        // --- CORRECCIÓN DEL ERROR "Assignment to constant variable" ---
-        // Usamos 'let' porque podríamos necesitar reasignarlo si viene anidado
         let raw = response.data.body || response.data;
-
-        // Protección contra doble anidación { body: { body: ... } }
         if (raw && raw.body) {
           raw = raw.body;
         }
 
-        // Si raw es nulo después de esto, detenemos para evitar crash
-        if (!raw || !raw.chart) {
+        if (!raw) {
           console.error("Estructura de datos inválida:", raw);
           return;
         }
 
         // =========================================================
-        // 1. FINANZAS (Mapeo Seguro)
+        // 1. EXTRACCIÓN DIRECTA DE LA DATA REAL DEL BACKEND
         // =========================================================
-        const financeData = Array.isArray(raw.chart.finance) ? raw.chart.finance : [];
-        const revenueYear = financeData.map(item => ({
-          year: parseInt(item.anio),
-          name: item.mes,
-          value: parseInt(item.total)
-        }));
 
-        // Simulamos semana basado en el promedio diario del mes actual
-        const lastMonthRevenue = revenueYear.length > 0 ? revenueYear[revenueYear.length - 1].value : 0;
-        const avgDailyRevenue = lastMonthRevenue / 30;
-        const revenueWeek = weekLabels.map(label => ({
-          name: label,
-          value: Math.floor(avgDailyRevenue * (0.5 + Math.random() * 1.0))
-        }));
+        // Finanzas y Asistencia (Anual y Semanal)
+        const revenueYear = Array.isArray(raw.chartData?.revenueYear) ? raw.chartData.revenueYear : [];
+        const revenueWeek = Array.isArray(raw.chartData?.revenueWeek) ? raw.chartData.revenueWeek : [];
+        const attendanceYear = Array.isArray(raw.chartData?.attendanceYear) ? raw.chartData.attendanceYear : [];
+        const attendanceWeek = Array.isArray(raw.chartData?.attendanceWeek) ? raw.chartData.attendanceWeek : [];
 
-        // =========================================================
-        // 2. ASISTENCIA (Mapeo Seguro)
-        // =========================================================
-        const attendanceData = Array.isArray(raw.chart.attendance) ? raw.chart.attendance : [];
-        const attendanceYear = attendanceData.map(item => ({
-          year: parseInt(item.anio),
-          name: item.mes,
-          value: parseInt(item.total)
-        }));
+        // Planes (Membresías)
+        const pieActive = Array.isArray(raw.chartData?.membershipActive) ? raw.chartData.membershipActive : [];
+        const pieHistory = Array.isArray(raw.chartData?.membershipHistory) ? raw.chartData.membershipHistory : [];
 
-        const lastMonthAttendance = attendanceYear.length > 0 ? attendanceYear[attendanceYear.length - 1].value : 0;
-        const avgDailyAttendance = lastMonthAttendance / 30;
-        const attendanceWeek = weekLabels.map((label) => ({
-          name: label,
-          value: Math.floor(avgDailyAttendance * (0.8 + Math.random() * 0.4))
-        }));
+        const membershipActive = pieActive.map(item => ({ name: item.name, value: parseInt(item.value) }));
+        const membershipHistory = pieHistory.map(item => ({ name: item.name, value: parseInt(item.value) }));
 
         // =========================================================
-        // 3. PLANES
-        // =========================================================
-        const pieActive = Array.isArray(raw.pie.active) ? raw.pie.active : [];
-        const pieHistory = Array.isArray(raw.pie.history) ? raw.pie.history : [];
-
-        const membershipActive = pieActive.map(item => ({ name: item.nombre, value: parseInt(item.value) }));
-        const membershipHistory = pieHistory.map(item => ({ name: item.nombre, value: parseInt(item.value) }));
-
-        // =========================================================
-        // 4. MAPA DE CALOR
+        // 2. MAPA DE CALOR (Peak Hours)
         // =========================================================
         const hoursToShow = [];
         for (let i = 6; i <= 22; i++) hoursToShow.push(i);
@@ -112,20 +64,25 @@ export function Dashboard() {
           };
         });
 
-        // Construcción final del objeto de estado
+        // =========================================================
+        // 3. CONSTRUCCIÓN FINAL DEL OBJETO DE ESTADO
+        // =========================================================
         const adaptedData = {
           kpi: {
-            activeMembers: raw.kpi.activeMembers || 0,
-            monthlyRevenue: raw.kpi.income || 0,
-            todayAttendance: raw.kpi.todayAttendance || 0,
-            machinesMaintenance: raw.kpi.machinesBroken || 0
+            activeMembers: raw.kpi?.activeMembers || 0,
+            monthlyRevenue: raw.kpi?.income || 0,
+            todayAttendance: raw.kpi?.todayAttendance || 0,
+            machinesMaintenance: raw.kpi?.machinesBroken || 0
           },
-          charts: {
-            revenueYear, revenueWeek,
-            attendanceYear, attendanceWeek,
-            membershipActive, membershipHistory,
-            peakHours: peakHoursData
+          chartData: { // <-- Nombrado exactamente como lo espera TrendsChart
+            revenueYear,
+            revenueWeek,
+            attendanceYear,
+            attendanceWeek,
+            membershipActive,
+            membershipHistory,
           },
+          peakHours: peakHoursData, // <-- Separado correctamente para el mapa de calor
           recentLogs: Array.isArray(raw.recentLogs) ? raw.recentLogs : []
         };
 
@@ -187,12 +144,14 @@ export function Dashboard() {
           className="col-span-12 xl:col-span-8 h-[450px] min-w-0"
           title="Tendencias"
         >
-          {!loading && stats && <TrendsChart data={stats.charts} />}
+          {/* ✅ Pasa stats.chartData */}
+          {!loading && stats && <TrendsChart data={stats.chartData} />}
         </div>
 
         {/* MAPA DE CALOR */}
         <div className="col-span-12 xl:col-span-4 h-[450px] min-w-0">
-          {!loading && stats && <PeakHoursChart data={stats.charts.peakHours} />}
+          {/* ✅ Pasa stats.peakHours */}
+          {!loading && stats && <PeakHoursChart data={stats.peakHours} />}
         </div>
 
       </div>

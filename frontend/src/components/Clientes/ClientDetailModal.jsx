@@ -2,8 +2,12 @@ import { useState, useEffect } from 'react';
 import { X, User, CreditCard, Activity, Calendar, CheckCircle, MapPin, Ban, History, TrendingUp, Clock, AlertTriangle } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import axios from '../../api/axios';
+import { useConfirm } from '../../contexts/ConfirmContext';
+import { toast } from 'sonner'; // <-- IMPORTACIÓN CORRECTA
 
 export function ClientDetailModal({ isOpen, onClose, client, onUpdate }) {
+  const confirm = useConfirm();
+
   const [activeTab, setActiveTab] = useState('profile');
   const [processing, setProcessing] = useState(false);
   const [loadingStats, setLoadingStats] = useState(false);
@@ -36,7 +40,6 @@ export function ClientDetailModal({ isOpen, onClose, client, onUpdate }) {
       setLoadingStats(true);
       const response = await axios.get(`/clientes/${client.id}/stats`);
 
-      // Normalización de respuesta (soporte para estructura { body: ... })
       let data = response.data.body || response.data;
       if (data.body) data = data.body;
 
@@ -45,7 +48,6 @@ export function ClientDetailModal({ isOpen, onClose, client, onUpdate }) {
       setHistory(pagos || []);
       setAvailablePlans(planesDisponibles || []);
 
-      // Pre-seleccionar el primer plan disponible si no hay uno seleccionado
       if (planesDisponibles && planesDisponibles.length > 0) {
         const first = planesDisponibles[0];
         setPaymentData(prev => ({
@@ -57,7 +59,6 @@ export function ClientDetailModal({ isOpen, onClose, client, onUpdate }) {
         }));
       }
 
-      // Procesar Gráfico de Peso
       const formattedWeight = medidas ? medidas.map(m => ({
         fecha: new Date(m.fecha_registro).toLocaleDateString('es-CL', { month: 'short', day: 'numeric' }),
         peso: parseFloat(m.peso),
@@ -65,11 +66,9 @@ export function ClientDetailModal({ isOpen, onClose, client, onUpdate }) {
       })) : [];
       setWeightData(formattedWeight);
 
-      // Procesar Gráfico de Asistencia
       const visitsByMonth = asistencia ? asistencia.reduce((acc, curr) => {
         const dateObj = new Date(curr.fecha_entrada);
         const month = dateObj.toLocaleDateString('es-CL', { month: 'short' });
-        // Agrupar por Mes-Año para evitar colisiones si hay muchos datos
         const key = `${month}`;
         acc[key] = (acc[key] || 0) + 1;
         return acc;
@@ -104,9 +103,23 @@ export function ClientDetailModal({ isOpen, onClose, client, onUpdate }) {
 
   const handlePayment = async (e) => {
     e.preventDefault();
-    if (!paymentData.id_plan) return alert("Seleccione un plan primero");
 
-    if (!window.confirm(`¿Confirmar renovación ${paymentData.nombre_plan} por $${parseInt(paymentData.monto).toLocaleString()}?`)) return;
+    // REEMPLAZO 1: alert() por toast.warning()
+    if (!paymentData.id_plan) {
+      return toast.warning("Seleccione un plan primero", {
+        description: "Debe seleccionar un plan de la lista para continuar."
+      });
+    }
+
+    const isConfirmed = await confirm({
+      title: 'Confirmar Pago',
+      description: `¿Registrar renovación del ${paymentData.nombre_plan} por un monto de $${parseInt(paymentData.monto).toLocaleString()}?`,
+      confirmText: 'Sí, confirmar pago',
+      cancelText: 'Cancelar',
+      type: 'success'
+    });
+
+    if (!isConfirmed) return;
 
     setProcessing(true);
     try {
@@ -120,30 +133,54 @@ export function ClientDetailModal({ isOpen, onClose, client, onUpdate }) {
 
       await axios.post('/pagos/renovar', payload);
 
-      alert("✅ ¡Pago registrado y membresía renovada!");
-      fetchStats(); // Recargar historial local
-      if (onUpdate) onUpdate(); // Recargar lista padre
-      onClose();    // Cerrar modal
+      // REEMPLAZO 2: alert() por toast.success()
+      toast.success("Membresía Renovada", {
+        description: `El pago de $${parseInt(paymentData.monto).toLocaleString()} ha sido registrado.`
+      });
+
+      fetchStats();
+      if (onUpdate) onUpdate();
+      onClose();
     } catch (error) {
       console.error("Error pago:", error);
       const msg = error.response?.data?.error || error.response?.data?.message || "Error al procesar pago";
-      alert("❌ " + msg);
+
+      // REEMPLAZO 3: alert() por toast.error()
+      toast.error("Error al registrar el pago", {
+        description: msg
+      });
     } finally {
       setProcessing(false);
     }
   };
 
   const handleCancelMembership = async () => {
-    if (!window.confirm("⚠️ ¿Estás seguro de cancelar el plan actual? El cliente perderá el acceso inmediato.")) return;
+    const isConfirmed = await confirm({
+      title: '¿Cancelar Membresía?',
+      description: 'El cliente perderá el acceso inmediato a las instalaciones y no se podrá revertir esta acción.',
+      confirmText: 'Sí, cancelar plan',
+      cancelText: 'Volver',
+      type: 'danger'
+    });
+
+    if (!isConfirmed) return;
 
     setProcessing(true);
     try {
       await axios.post('/pagos/cancelar', { id_cliente: client.id });
-      alert("Membresía cancelada correctamente.");
+
+      // REEMPLAZO 4: alert() por toast.success()
+      toast.success("Membresía Cancelada", {
+        description: "El cliente ha perdido el acceso al gimnasio."
+      });
+
       if (onUpdate) onUpdate();
       onClose();
     } catch (error) {
-      alert("Error al cancelar membresía");
+      // REEMPLAZO 5: alert() por toast.error()
+      toast.error("Error al cancelar la membresía", {
+        description: "Ocurrió un problema de comunicación con el servidor."
+      });
     } finally {
       setProcessing(false);
     }
